@@ -30,6 +30,9 @@ o TLS mientras tanto, tiene que resolverlo antes de abrir el servidor a internet
 
 ## Unity: pendiente
 
+**Antes hay que subir `UnityGameServer` a Unity 2021.3.** Mugen es `netstandard2.1` y ese proyecto está en 2020.1.6f1, que
+solo admite hasta `netstandard2.0`. `GameClient` ya está en 2021.3.0f1.
+
 `GameClient` y `UnityGameServer` siguen con sockets propios, repetidos en cuatro clases. No se ha metido una interfaz ahí
 porque sería un cambio grande sin poder probarlo en el editor. Al llegar Mugen:
 
@@ -40,6 +43,10 @@ porque sería un cambio grande sin poder probarlo en el editor. Al llegar Mugen:
 | `UnityGameServer/.../Network/HostClients.cs`, `ClientModel.cs` | Escucha y conexiones de jugadores |
 | `UnityGameServer/.../Network/ListenServer.cs` | Conexión con el lobby |
 
+El cambio entra por las funciones de envío (`SendTCPData`, `SendUDPData` y sus variantes en `ClientSend`,
+`LoginClientSend`, `SendToClient` y `SendToServer`): todo mensaje saliente pasa ya por ellas. Mugen debe dar además lo que
+hoy hace `udpHello`: aprender la dirección real del jugador detrás de un router y repetir el saludo si se pierde.
+
 Se conservan los manejadores (`LoginHandler`, `ClientHandle`, `HandleClientMsg`, `HandleServerMsg`) y las clases que
 construyen mensajes: trabajan con `Packet`, no con sockets.
 
@@ -48,6 +55,7 @@ rotación, donde solo importa la última.
 
 ## Orden propuesto
 
+0. Subir `UnityGameServer` a Unity 2021.3, desde el editor y en un cambio aparte.
 1. Lobby y cliente a la vez: son los dos extremos de la misma conexión.
 2. Partida y cliente.
 3. Sala y lobby. Es tráfico local, el menos urgente.

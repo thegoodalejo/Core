@@ -72,8 +72,14 @@ El repositorio es público: una cadena de conexión con contraseña va siempre p
 Con `ExecutablePath` puesto, el lobby abre y cierra los servidores de partida. Los jugadores entran por el puerto de la
 sala más 10000, por TCP y UDP: con los valores de fábrica, `14501` a `14510`.
 
-Para jugar desde otro equipo, cambia `ip` en `LoginManager` (escena Login) y en `ClientManager` (escena Main) por la
-dirección del lobby, y abre en su cortafuegos `26940` y los puertos de sala más 10000.
+Para jugar desde otro equipo, indica al cliente la dirección del lobby, que sirve también para las partidas. En el
+ejecutable, con un parámetro; en el editor, con el campo `ip` de `LoginManager` (escena Login). Admite una IP o un nombre:
+
+```bash
+GameClient.exe -ip 192.168.1.50
+```
+
+En el equipo del lobby hay que abrir en el cortafuegos `26940` (TCP) y los puertos de sala más 10000 (TCP y UDP).
 
 Comandos con el lobby en marcha: `-Players`, `-Games`, `-listGroups`, `-listQueues` y `-exit`.
 
@@ -89,3 +95,11 @@ una base de datos con nombre aleatorio y la borra:
 ```bash
 CORE_TEST_MONGO=mongodb://127.0.0.1:27017 dotnet test --solution Core.slnx
 ```
+
+## Licencias
+
+- **Licencia MIT, © 2020 Tom Weiland**: `GameClient` y `UnityGameServer` parten de su proyecto base. Se aplica a lo que
+  queda de él, como `Packet.cs`, los gestores de hilos, las conexiones y parte de los prefabs y materiales. El texto
+  está en [`GameClient/Licence.txt`](GameClient/Licence.txt) y
+  [`UnityGameServer/Licence.txt`](UnityGameServer/Licence.txt).
+- **El resto del repositorio no tiene licencia elegida.**

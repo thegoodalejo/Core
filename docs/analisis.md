@@ -52,8 +52,9 @@ id de partida.
 | 9 | `gameCallResponse` de cada uno, en 10 s | Aceptan todos: `gameCall` con puerto y token | |
 | 10 | Conecta por TCP al puerto + 10000 | | `welcome` con su id de partida |
 | 11 | `welcomeReceived` con id, nombre y token | | `spawnPlayer` de todos, a todos |
-| 12 | Teclas por TCP | | Posición y rotación por UDP |
-| 13 | Sale: `groupDisolve` al lobby | Sin jugadores, la sala se recicla | El proceso termina |
+| 12 | `udpHello` con el token, por UDP, hasta recibir algo | | Aprende a qué dirección mandar |
+| 13 | Teclas por TCP | | Posición y rotación por UDP |
+| 14 | Sale: `groupDisolve` al lobby | Sin jugadores, la sala se recicla | El proceso termina |
 
 Si alguien no acepta a tiempo, su grupo sale de la cola y los demás conservan su puesto. Si cae el servidor de partida
 durante la aceptación, todos vuelven a la cola y se lanza otro.
@@ -113,9 +114,11 @@ Códigos de error: 1 general, 2 sin grupo o sin ser líder, 3 grupo disuelto, 4 
 | Cliente →, TCP | 1 `welcomeReceived` (id, nombre, **token**), 2 `playerMovement` (5 teclas, rotación, mira), 3 `playerShoot` (dirección), 4 `playerThrowItem` (dirección) |
 | ← TCP | 1 `welcome`, 2 `spawnPlayer`, 5 `playerDisconnected`, 6 `playerHealth`, 7 `playerRespawned`, 11 `spawnProjectile`, 13 `projectileExploded` |
 | ← UDP | 3 `playerPosition`, 4 `playerRotation`, 12 `projectilePosition` |
+| Cliente →, UDP | 5 `udpHello` (**token**) |
 | Definidos, sin uso hoy | 8 a 10 objetos, 14 a 16 enemigos, 17 `playerGravity` |
 
-Los campos en **negrita** son nuevos. Van al final, así que un programa anterior los ignora. `ProtocolContractTests`
+Lo que va en **negrita** es nuevo, igual que `udpHello`. El cliente y el servidor de partida deben actualizarse a la vez:
+sin el saludo UDP no llegan posiciones. `ProtocolContractTests`
 comprueba en cada cambio que los números coinciden entre los tres proyectos.
 
 ## Qué estaba roto
@@ -154,12 +157,18 @@ mensajes de ese fotograma, de modo que también se perdían datos de la partida.
 | Las salas no se reutilizaban: tras diez partidas, ninguna más | Se reciclan |
 | Ruta fija a un disco concreto para lanzar la partida | Configurable |
 | Las tildes y la ñ se perdían | UTF-8 |
+| Cada cambio de estado enviaba a los amigos la lista de amigos de esa persona, que el cliente ni leía | Solo id, slot y conectado |
 | No había forma de crear cuentas | `create-user` |
 
 ### Unity (sin verificar en el editor)
 
 - El botón de aceptar partida mandaba salir de la cola.
 - Al perder la conexión se intentaba cambiar de escena desde un hilo de red, algo que Unity no permite.
+- La dirección de la partida era siempre el propio equipo, así que no se podía jugar entre dos PC. Ahora es la del lobby, y
+  se elige con `-ip`.
+- El destino UDP se tomaba de la conexión TCP, y detrás de un router el puerto no coincide. Ahora sale de `udpHello`,
+  validado con el token y con la misma IP que el TCP.
+- Cada disparo restaba un objeto al jugador, aunque disparar no gasta objetos.
 - En Windows, un jugador que se iba podía dejar sin UDP a todos los demás.
 - Un mensaje con error descartaba los que venían detrás.
 - No había salida de una partida: ahora, `F10` o la caída del servidor devuelven al menú.
@@ -197,16 +206,28 @@ mensajes de ese fotograma, de modo que también se perdían datos de la partida.
   git rm -r --cached GameServerSln GameClientSln
   ```
 
-- `LeyendsServer/Rooms/Procedural.cs` genera un mapa que hoy nadie pide. Se conserva porque es parte de la idea original.
+- `LeyendsServer/Rooms/Procedural.cs` genera un terreno que nadie pide: `baseMap` ya estaba desactivado en 2022. Se conserva
+  por ser parte de la idea original. Si se recupera, hay que generar el terreno una sola vez por sala y mandar el mismo a
+  todos: cada llamada a `GetVertices()` da uno distinto.
+- La base de los dos proyectos de Unity es de Tom Weiland, con licencia MIT, y su texto se había borrado en 2020
+  (`b60159c`). Está repuesto en `GameClient/Licence.txt` y `UnityGameServer/Licence.txt`.
 
 ## Plan por etapas
 
-1. **Comprobar en Unity** lo que marca [verificar-en-unity.md](verificar-en-unity.md). Todo lo demás depende de esto.
-2. **Terminar el ciclo de partida**: condición de victoria, resultado y vuelta automática al menú.
-3. **Encender la idea propia de Core.** El mapa cúbico y la gravedad por zonas: poner `ZoneManager` en `Game.unity` y
-   `ZoneManagerC` en `Main.unity`, y recuperar `Player.UpdateState`, que está comentado. `Player` calcula hoy la caída
-   siempre hacia abajo, así que habrá que adaptarla a la gravedad de cada zona.
-4. **Mugen**: seguir [transporte.md](transporte.md). Con cifrado, y antes de cualquier prueba por internet.
-5. **Cuentas**: registro desde el cliente, límite de intentos y retirada de las contraseñas antiguas.
-6. **Enemigos y objetos**, cuyo código ya existe en ambos lados.
-7. **Igualar la versión de Unity** de cliente y servidor. Hacerlo desde el editor, en un cambio aparte.
+**Es una propuesta: nada de esta lista está implementado.** Antes de empezar, hay que comprobar en Unity lo que marca
+[verificar-en-unity.md](verificar-en-unity.md).
+
+1. **Gravedad por caras**, lo que hace distinto a Core. Existió en abril de 2021 (`f45eca0`): cada cara del cubo tenía su
+   zona y el jugador giraba hacia ella. Se apagó en febrero de 2022 (`f929774`), al cambiar el `Rigidbody` por un
+   `CharacterController`, cuya cápsula siempre está vertical y no se orienta a otras caras. Hay que decidir entre volver a
+   un `Rigidbody` o escribir un controlador propio. Después, poner `ZoneManager` en `Game.unity` y `ZoneManagerC` en
+   `Main.unity`, y recuperar `Player.UpdateState`.
+2. **Puntaje y fin de partida.** Hoy la partida no termina nunca. **El objetivo del juego está por decidir y le toca al
+   dueño**; de él dependen el puntaje y el final.
+3. **Mugen**, entrando por las funciones de envío: ver [transporte.md](transporte.md). Con cifrado, y antes de cualquier
+   prueba por internet. Requiere subir antes `UnityGameServer` de Unity 2020.1.6f1 a 2021.3, porque Mugen es
+   `netstandard2.1`. La subida se hace desde el editor y en un cambio aparte.
+4. **Salas con código**, para jugar con quien uno quiera sin pasar por la cola.
+
+Sin orden fijado: registro de cuentas desde el cliente, límite de intentos, retirada de las contraseñas antiguas, y
+enemigos y objetos, cuyo código ya existe en ambos lados.

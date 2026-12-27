@@ -3,8 +3,8 @@
 **Sin verificar en Unity.** Los cambios de `GameClient` y `UnityGameServer` se hicieron sin editor. Lo que sí se comprobó:
 
 - Los scripts de ambos proyectos compilan contra los ensamblados de referencia de Unity 2021.3.
-- El código de red de `UnityGameServer` se ejecutó fuera de Unity, con un sustituto mínimo del motor, contra el lobby
-  real y clientes simulados: 2, 3 y 5 jugadores, dos partidas seguidas.
+- El código de red de los dos proyectos se ejecutó fuera de Unity, con un sustituto mínimo del motor y contra el lobby
+  real. El servidor de partida, con 2, 3 y 5 clientes simulados; el cliente, con 3 a la vez. Siempre dos partidas seguidas.
 
 Nada de escenas, físicas, animaciones o interfaz está probado. No se tocó ninguna escena, prefab ni versión de Unity.
 
@@ -58,3 +58,7 @@ Marca cada una. Si falla, copia la consola del cliente, la de `UnityGameServer` 
 
 **9. Tildes y eñes** (`Packet`)
 - [ ] Una cuenta con el nick `Ñandú` se ve bien en el menú y en la partida.
+
+**10. Dos equipos** (`LoginClient`, `ClientModel`, `HostClients`)
+- [ ] En el segundo equipo, `GameClient.exe -ip <dirección del lobby>` inicia sesión y entra en la partida.
+- [ ] Los dos se ven moverse. Si entran pero nadie se mueve, falta abrir el UDP del puerto de sala más 10000.
