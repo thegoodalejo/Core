@@ -7,6 +7,7 @@ public class Player : MonoBehaviour
     //player info
     public int id;
     public string username;
+    public const int InputCount = 5; // Adelante, atrás, izquierda, derecha, salto
     private bool[] inputs;  
     public float health;
     public float maxHealth = 100f;
@@ -78,7 +79,7 @@ public class Player : MonoBehaviour
         id = _id;
         username = _username;
         health = maxHealth;
-        inputs = new bool[5];
+        inputs = new bool[InputCount];
     }
     private void Start()
     {
@@ -171,6 +172,11 @@ public class Player : MonoBehaviour
     /// <param name="_inputDirection"></param>
     private void Move()
     {    
+        if (!_controller.enabled)
+        {
+            _verticalVelocity = 0f; // Muerto: que no acumule caída hasta reaparecer
+            return;
+        }
         float moveX = 0f;
         float moveY = 0f;
         if(inputs[0]){ //Front

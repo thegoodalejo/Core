@@ -30,7 +30,7 @@ public class AnimatorManager : MonoBehaviour
     void Awake(){
         animSetup();
         _idle = true;
-        _animator = GameObject.Find("/"+player.name+"ybot").GetComponent<Animator>();
+        _animator = GetComponentInChildren<Animator>(); // El de este jugador: buscar por nombre fallaba con varios
         _animator.SetBool("Enable",true);
         Debug.Log(player.name);
 
@@ -67,11 +67,7 @@ public class AnimatorManager : MonoBehaviour
         int _state = (int) state;
         for (int i = 1; i < animDictionary.Count; i++)
         {
-            if (i==_state)
-            {
-                _animator.SetBool(animDictionary[i],true);
-            }
-            _animator.SetBool(animDictionary[i],false);
+            _animator.SetBool(animDictionary[i], i == _state);
         }
     }
     private void animationSwitch(List<eAnimations> state){

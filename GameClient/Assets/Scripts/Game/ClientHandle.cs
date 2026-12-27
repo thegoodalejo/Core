@@ -55,8 +55,11 @@ public class ClientHandle : MonoBehaviour
     {
         int _id = _packet.ReadInt();
 
-        Destroy(GameManager.players[_id].gameObject);
-        GameManager.players.Remove(_id);
+        if (GameManager.players.TryGetValue(_id, out PlayerManager _player))
+        {
+            Destroy(_player.gameObject);
+            GameManager.players.Remove(_id);
+        }
     }
 
     public static void PlayerHealth(Packet _packet)
@@ -64,14 +67,20 @@ public class ClientHandle : MonoBehaviour
         int _id = _packet.ReadInt();
         float _health = _packet.ReadFloat();
 
-        GameManager.players[_id].SetHealth(_health);
+        if (GameManager.players.TryGetValue(_id, out PlayerManager _player))
+        {
+            _player.SetHealth(_health);
+        }
     }
 
     public static void PlayerRespawned(Packet _packet)
     {
         int _id = _packet.ReadInt();
 
-        GameManager.players[_id].Respawn();
+        if (GameManager.players.TryGetValue(_id, out PlayerManager _player))
+        {
+            _player.Respawn();
+        }
     }
 
     public static void CreateItemSpawner(Packet _packet)
@@ -103,10 +112,8 @@ public class ClientHandle : MonoBehaviour
     {
         int _projectileId = _packet.ReadInt();
         Vector3 _position = _packet.ReadVector3();
-        int _thrownByPlayer = _packet.ReadInt();
 
         GameManager.instance.SpawnProjectile(_projectileId, _position);
-        GameManager.players[_thrownByPlayer].itemCount--;
     }
 
     public static void ProjectilePosition(Packet _packet)
@@ -125,7 +132,10 @@ public class ClientHandle : MonoBehaviour
         int _projectileId = _packet.ReadInt();
         Vector3 _position = _packet.ReadVector3();
 
-        GameManager.projectiles[_projectileId].Explode(_position);
+        if (GameManager.projectiles.TryGetValue(_projectileId, out ProjectileManager _projectile))
+        {
+            _projectile.Explode(_position);
+        }
     }
 
     public static void SpawnEnemy(Packet _packet)
@@ -160,6 +170,9 @@ public class ClientHandle : MonoBehaviour
         int _id = _packet.ReadInt();
         Vector3 _gravity = _packet.ReadVector3();
         Debug.Log($"Player {_id} swap to {_gravity}");
-        GameManager.players[_id].UpdateState(_gravity);
+        if (GameManager.players.TryGetValue(_id, out PlayerManager _player))
+        {
+            _player.UpdateState(_gravity);
+        }
     }
 }

@@ -23,17 +23,14 @@ public class LoginHandler : MonoBehaviour
             LoginClient.instance.udp.Connect(((IPEndPoint)LoginClient.instance.tcp.socket.Client.LocalEndPoint).Port);
             LoginClient.instance.strPlayerName = _userResponse.userNickName;
             LoginClient.instance.token = _userResponse.id;
+            LoginClient.instance.isAuthenticated = true;
             SceneManager.LoadScene("Menu");
         }
         else
         {
             LoginClient.instance.tcp.socket.Close();
-            LoginUIManager.instance.text.text = "Invalid credentials";
-            LoginUIManager.instance.usernameField.interactable = true;
-            LoginUIManager.instance.passwordField.interactable = true;
+            LoginUIManager.instance.ShowLogin("Invalid credentials");
         }
-        //LoginClient.instance.udp.Connect(((IPEndPoint)LoginClient.instance.tcp.socket.Client.LocalEndPoint).Port);
-        LoginUIManager.instance.logIn.SetActive(true);
     }
     public static void TrashRecived(Packet _packet)//ID:3
     {
@@ -91,6 +88,7 @@ public class LoginHandler : MonoBehaviour
         if (!LoginClient.instance.isGrouped)
         {
             MenuUIManager.LoadGroupGame();
+            LoginClient.instance.isGrouped = true; // Si no, "jugar" intentaba crear otro grupo
         }
         UIPrincipalPanel.HandleAlert(2, _packet);
 
@@ -172,6 +170,12 @@ public class LoginHandler : MonoBehaviour
         Debug.Log($"GameRequest {_gamePort}");
         UIFindGame.instance.txtQueueStatus.text = $"InGame port:{_gamePort}";
         LoginClient.instance.gamePort = _gamePort;
+        LoginClient.instance.gameToken = _packet.UnreadLength() > 0 ? _packet.ReadString() : "";
+        // El lobby deshace el grupo al empezar la partida
+        LoginClient.instance.isGrouped = false;
+        LoginClient.instance.isGroupLead = false;
+        LoginClient.instance.isQueued = false;
+        LoginClient.instance.friends_in_group.Clear();
         SceneManager.LoadScene("Main");
     }
     public static void GetMap(Packet _packet)//ID:16

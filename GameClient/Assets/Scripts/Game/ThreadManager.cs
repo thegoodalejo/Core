@@ -13,6 +13,15 @@ public class ThreadManager : MonoBehaviour
         UpdateMain();
     }
 
+    private void OnDestroy()
+    {
+        // Al salir de la partida: que sus mensajes pendientes no se procesen en la siguiente
+        lock (executeOnMainThread)
+        {
+            executeOnMainThread.Clear();
+        }
+    }
+
     /// <summary>Sets an action to be executed on the main thread.</summary>
     /// <param name="_action">The action to be executed on the main thread.</param>
     public static void ExecuteOnMainThread(Action _action)
@@ -45,7 +54,14 @@ public class ThreadManager : MonoBehaviour
 
             for (int i = 0; i < executeCopiedOnMainThread.Count; i++)
             {
-                executeCopiedOnMainThread[i]();
+                try
+                {
+                    executeCopiedOnMainThread[i]();
+                }
+                catch (Exception _ex)
+                {
+                    Debug.LogException(_ex); // Un mensaje que falla no debe descartar los demás
+                }
             }
         }
     }

@@ -9,34 +9,59 @@ public class HandleClientMsg
     {
         int _clientIdCheck = _packet.ReadInt();
         string _username = _packet.ReadString();
+        string _token = _packet.UnreadLength() > 0 ? _packet.ReadString() : "";
+        ClientModel _client = HostClients.clients[_fromClient];
+        if (_client.tcp.socket == null || _client.player != null)
+        {
+            return; // Ya se fue, o repite el saludo
+        }
+        if (HostClients.roomToken != "" && _token != HostClients.roomToken)
+        {
+            Debug.Log($"Player \"{_username}\" rejected: wrong room token.");
+            _client.Disconnect(_client.tcp.socket);
+            return;
+        }
 
-        Debug.Log($"{HostClients.clients[_fromClient].tcp.socket.Client.RemoteEndPoint} connected successfully and is now player {_fromClient}.");
+        IPEndPoint _endPoint = (IPEndPoint)_client.tcp.socket.Client.RemoteEndPoint;
+        Debug.Log($"{_endPoint} connected successfully and is now player {_fromClient}.");
         if (_fromClient != _clientIdCheck)
         {
             Debug.Log($"Player \"{_username}\" (ID: {_fromClient}) has assumed the wrong client ID ({_clientIdCheck})!");
         }
-        // Now that we have the client's id, connect UDP
-        HostClients.clients[_fromClient].udp.Connect((IPEndPoint)HostClients.clients[_fromClient].tcp.socket.Client.RemoteEndPoint);
-        Debug.Log($"Attempt to UDP conn {(IPEndPoint)HostClients.clients[_fromClient].tcp.socket.Client.RemoteEndPoint}");
-        HostClients.clients[_fromClient].SendIntoGame(_username);
+        _client.SendIntoGame(_username);
+    }
+
+    /// <summary>Se atiende al llegar (HostClients.AcceptUdpHello); aquí solo caen las repeticiones.</summary>
+    public static void UdpHello(int _fromClient, Packet _packet)
+    {
     }
 
     public static void PlayerMovement(int _fromClient, Packet _packet)
     {
-        bool[] _inputs = new bool[_packet.ReadInt()];
+        Player _player = HostClients.clients[_fromClient].player;
+        if (_player == null || _packet.ReadInt() != Player.InputCount)
+        {
+            return;
+        }
+        bool[] _inputs = new bool[Player.InputCount];
         for (int i = 0; i < _inputs.Length; i++)
         {
             _inputs[i] = _packet.ReadBool();
         }
         Vector3 _rotation = _packet.ReadVector3();
         Vector3 _sight = _packet.ReadVector3();
-        HostClients.clients[_fromClient].player.SetInput(_inputs, _rotation, _sight);
+        _player.SetInput(_inputs, _rotation, _sight);
     }
 
     public static void PlayerShoot(int _fromClient, Packet _packet)
     {
-        Vector3 _shootDirection = _packet.ReadVector3();
-        HostClients.clients[_fromClient].player.Shoot(_shootDirection);
+        Player _player = HostClients.clients[_fromClient].player;
+        if (_player == null)
+        {
+            return;
+        }
+        Vector3 _shootDirection = _packet.ReadVector3().normalized; // La fuerza la decide el servidor
+        _player.Shoot(_shootDirection);
 
         Debug.Log("Player " +_fromClient+" Shoot to " + _shootDirection);
     }
@@ -45,6 +70,10 @@ public class HandleClientMsg
     {
         Vector3 _throwDirection = _packet.ReadVector3();
 
-        HostClients.clients[_fromClient].player.ThrowItem(_throwDirection);
+        Player _player = HostClients.clients[_fromClient].player;
+        if (_player != null)
+        {
+            _player.ThrowItem(_throwDirection);
+        }
     }
 }

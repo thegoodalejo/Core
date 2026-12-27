@@ -28,8 +28,20 @@ public class ClientSend : MonoBehaviour
         {
             _packet.Write(ClientModel.instance.myId);
             _packet.Write(LoginClient.instance.strPlayerName);
+            _packet.Write(LoginClient.instance.gameToken);
 
             SendTCPData(_packet);
+        }
+    }
+
+    /// <summary>Primer mensaje UDP: con él, el servidor aprende a qué dirección mandar.</summary>
+    public static void UdpHello()
+    {
+        using (Packet _packet = new Packet((int)ClientPackets.udpHello))
+        {
+            _packet.Write(LoginClient.instance.gameToken);
+
+            SendUDPData(_packet);
         }
     }
 

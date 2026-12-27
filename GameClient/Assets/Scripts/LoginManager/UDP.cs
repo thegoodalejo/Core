@@ -10,15 +10,13 @@ public partial class LoginClient
         public UdpClient socket;
         public IPEndPoint endPoint;
 
-        public UDP()
-        {
-            endPoint = new IPEndPoint(IPAddress.Parse(instance.ip), instance.port);
-        }
-
         /// <summary>Attempts to connect to the server via UDP.</summary>
         /// <param name="_localPort">The port number to bind the UDP socket to.</param>
         public void Connect(int _localPort)
         {
+            // La misma dirección que TCP: así la IP configurada también puede ser un nombre
+            endPoint = (IPEndPoint)instance.tcp.socket.Client.RemoteEndPoint;
+            endPoint.Address = endPoint.Address.MapToIPv4();
             socket = new UdpClient(_localPort);
 
             socket.Connect(endPoint);

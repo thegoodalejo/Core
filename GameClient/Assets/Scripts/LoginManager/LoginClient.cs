@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 public partial class LoginClient : MonoBehaviour
 {
@@ -19,10 +18,15 @@ public partial class LoginClient : MonoBehaviour
 
     public static LoginClient instance;
     public static int dataBufferSize = 4096;
+    [Tooltip("Dirección del lobby y de las partidas. En el ejecutable se puede cambiar con: -ip <dirección>")]
     public string ip = "127.0.0.1";
     public string token = "";
     public int port = 26940;
     public int gamePort = 0;
+    /// <summary>Secreto de la partida: se presenta al servidor de partida para entrar.</summary>
+    public string gameToken = "";
+    /// <summary>El lobby aceptó usuario y contraseña.</summary>
+    public bool isAuthenticated;
     public int myId = 0;
     public TCP tcp;
     public UDP udp;
@@ -41,6 +45,14 @@ public partial class LoginClient : MonoBehaviour
         {
             Debug.Log("Login instance already exists, destroying object!");
             Destroy(this);
+        }
+        string[] _args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < _args.Length - 1; i++)
+        {
+            if (_args[i] == "-ip")
+            {
+                instance.ip = _args[i + 1];
+            }
         }
         instance.strPlayerName = "Loading...";
         instance.groupSize = 0;
@@ -69,6 +81,7 @@ public partial class LoginClient : MonoBehaviour
         
         InitializeClientData();
 
+        isAuthenticated = false;
         isConnected = true;
         tcp.Connect(); // Connect tcp, udp gets connected once tcp is done
     }
@@ -105,9 +118,23 @@ public partial class LoginClient : MonoBehaviour
         {
             isConnected = false;
             tcp.socket.Close();
-            //udp.socket.Close();
-            SceneManager.LoadScene("Login");
-            //LoginUIManager.instance.text.text = "Disconected from server";
+            if (udp.socket != null)
+            {
+                udp.socket.Close();
+            }
+            // Se llega aquí desde hilos de red, y Unity solo permite cambiar de escena en el principal
+            LoginThreadManager.ExecuteOnMainThread(() =>
+            {
+                if (isAuthenticated)
+                {
+                    isAuthenticated = false;
+                    SceneManager.LoadScene("Login");
+                }
+                else
+                {
+                    LoginUIManager.instance.ShowLogin("Sin conexión con el servidor");
+                }
+            });
         }
     }
 }

@@ -72,7 +72,7 @@ public class UIFindGame : MonoBehaviour
     public static void AceptQueue()
     {
         Debug.Log("AceptQueue");
-        LoginClientSend.QuitQueue();
+        LoginClientSend.GameResponse();
     }
 
     public static void QuitQueue()

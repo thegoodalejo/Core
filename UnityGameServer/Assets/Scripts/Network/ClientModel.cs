@@ -49,7 +49,7 @@ public class ClientModel
             receivedData = new Packet();
             receiveBuffer = new byte[dataBufferSize];
 
-            stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, null);
+            stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, socket);
 
             SendToClient.Welcome(id, "Welcome to the game room, fool!");
         }
@@ -79,46 +79,30 @@ public class ClientModel
                 int _byteLength = stream.EndRead(_result);
                 if (_byteLength <= 0)
                 {
-                    HostClients.clients[id].Disconnect();
+                    HostClients.clients[id].Disconnect((TcpClient)_result.AsyncState);
                     return;
                 }
 
                 byte[] _data = new byte[_byteLength];
                 Array.Copy(receiveBuffer, _data, _byteLength);
 
-                receivedData.Reset(HandleData(_data)); // Reset receivedData if all data was handled
-                stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, null);
+                HandleData(_data);
+                stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, socket);
             }
             catch (Exception _ex)
             {
                 Debug.Log($"Error receiving TCP data: {_ex}");
-                HostClients.clients[id].Disconnect();
+                HostClients.clients[id].Disconnect((TcpClient)_result.AsyncState);
             }
         }
 
         /// <summary>Prepares received data to be used by the appropriate packet handler methods.</summary>
         /// <param name="_data">The recieved data.</param>
-        private bool HandleData(byte[] _data)
+        private void HandleData(byte[] _data)
         {
-            int _packetLength = 0;
-
             receivedData.SetBytes(_data);
-
-            if (receivedData.UnreadLength() >= 4)
+            foreach (byte[] _packetBytes in receivedData.ReadFrames())
             {
-                // If client's received data contains a packet
-                _packetLength = receivedData.ReadInt();
-                if (_packetLength <= 0)
-                {
-                    // If packet contains no data
-                    return true; // Reset receivedData instance to allow it to be reused
-                }
-            }
-
-            while (_packetLength > 0 && _packetLength <= receivedData.UnreadLength())
-            {
-                // While packet contains data AND packet data length doesn't exceed the length of the packet we're reading
-                byte[] _packetBytes = receivedData.ReadBytes(_packetLength);
                 ThreadManager.ExecuteOnMainThread(() =>
                 {
                     using (Packet _packet = new Packet(_packetBytes))
@@ -127,26 +111,7 @@ public class ClientModel
                         HostClients.packetHandlers[_packetId](id, _packet); // Call appropriate method to handle the packet
                     }
                 });
-
-                _packetLength = 0; // Reset packet length
-                if (receivedData.UnreadLength() >= 4)
-                {
-                    // If client's received data contains another packet
-                    _packetLength = receivedData.ReadInt();
-                    if (_packetLength <= 0)
-                    {
-                        // If packet contains no data
-                        return true; // Reset receivedData instance to allow it to be reused
-                    }
-                }
             }
-
-            if (_packetLength <= 1)
-            {
-                return true; // Reset receivedData instance to allow it to be reused
-            }
-
-            return false;
         }
 
         /// <summary>Closes and cleans up the TCP connection.</summary>
@@ -249,19 +214,31 @@ public class ClientModel
     }
 
     /// <summary>Disconnects the client and stops all network traffic.</summary>
-    private void Disconnect()
+    /// <param name="_socket">La conexión que se cierra: si el hueco ya lo ocupa otra, no se toca.</param>
+    public void Disconnect(TcpClient _socket)
     {
-        Debug.Log($"{tcp.socket.Client.RemoteEndPoint} has disconnected.");
-
-        ThreadManager.ExecuteOnMainThread(() =>
+        lock (HostClients.clients)
         {
-            UnityEngine.Object.Destroy(player.gameObject);
-            player = null;
-        });
+            if (_socket == null || tcp.socket != _socket)
+            {
+                return;
+            }
+            Debug.Log($"Player {id} has disconnected.");
 
-        tcp.Disconnect();
-        udp.Disconnect();
-        isBusy = false;
-        SendToClient.PlayerDisconnected(id);
+            // Se encola antes de liberar el hueco, para no destruir al jugador que lo ocupe después
+            ThreadManager.ExecuteOnMainThread(() =>
+            {
+                if (player != null)
+                {
+                    UnityEngine.Object.Destroy(player.gameObject);
+                    player = null;
+                    SendToClient.PlayerDisconnected(id);
+                }
+            });
+
+            tcp.Disconnect();
+            udp.Disconnect();
+            isBusy = false;
+        }
     }
 }

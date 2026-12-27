@@ -1,78 +1,42 @@
-using System;
-using System.Collections.Generic;
-using MongoDB.Bson;
-namespace LeyendsServer
-{
-    class Commands
+namespace LeyendsServer;
 
+/// <summary>Comandos de consola del servidor en marcha. Se ejecutan en el hilo del lobby.</summary>
+internal static class Commands
+{
+    public const string Exit = "-exit";
+
+    public static void Execute(string command, LobbyServer server)
     {
-        public static void ReadArgs(string _command)
+        switch (command)
         {
-            switch (_command)
-            {
-                case "-exit":
-                    Console.WriteLine("Shutdown server");
-                    DbManager.UpdateStateAll();
-                    Environment.Exit(0);
-                    break;
-                case "-clear":
-                    Console.Clear();
-                    break;
-                case "-Players":
-                    int players = 0;
-                    foreach (Client _client in Server.clients.Values)
-                    {
-                        if (_client.token != ObjectId.Empty)
-                        {
-                            Console.WriteLine(_client.ToString());
-                            players++;
-                        }
-                    }
-                    Console.WriteLine($"Total Players: {players}");
-                    break;
-                case "-Games":
-                    int games = 0;
-                    foreach (GameRoom _room in Server.rooms.Values)
-                    {
-                        if (_room.isSet)
-                        {
-                            Console.WriteLine(_room.ToString());
-                            games++;
-                        }
-                    }
-                    Console.WriteLine($"Total Rooms: {games}");
-                    break;
-                case "-listQueues":
-                    int queueSize = QueueManager.randomQueuesGrup.Count;
-                    Console.WriteLine($"Queues : {queueSize}");
-                    foreach (KeyValuePair<int, QueueGroup> entry in QueueManager.randomQueuesGrup)
-                    {
-                        Console.WriteLine("Group Leader is Player: " + Server.clients[entry.Key].nickName);
-                        foreach (PlayerQueue item in entry.Value.groupMembers)
-                        {
-                            Console.WriteLine("Player: " + Server.clients[item.id].nickName);
-                        }
-                    }
-                    break;
-                case "-listGroups":
-                    int groupSize = QueueManager.preMadeGroups.Count;
-                    Console.WriteLine($"Groups : {groupSize}");
-                    foreach (KeyValuePair<int, QueueGroup> entry in QueueManager.preMadeGroups)
-                    {
-                        Console.WriteLine("Group Leader is Player: " + Server.clients[entry.Key].nickName);
-                        foreach (PlayerQueue item in entry.Value.groupMembers)
-                        {
-                            Console.WriteLine($"Player:{Server.clients[item.id].nickName} OnQueue{Server.clients[item.id].queueStatus} acept ? {item.queueAcepted}");
-                        }
-                    }
-                    break;
-                case "-test":
-                    Console.WriteLine("Test");
-                    break;
-                default:
-                    Console.WriteLine("Wrong argument");
-                    break;
-            }
+            case "":
+                break;
+            case "-Players":
+                Print(server.Players.Where(p => p.Authenticated).Select(p =>
+                    $"{p}{(p.Group == null ? "" : $" grupo de {p.Group.Leader.Nick}")}{(p.Room == null ? "" : $" en sala {p.Room.Id}")}"));
+                break;
+            case "-Games":
+                Print(server.RoomManager.Rooms.Where(r => r.State != RoomState.Free));
+                break;
+            case "-listQueues":
+                Print(server.Queue.Select(Describe));
+                break;
+            case "-listGroups":
+                Print(server.Players.Select(p => p.Group).OfType<Group>().Distinct().Select(Describe));
+                break;
+            default:
+                Console.WriteLine("Comandos: -Players -Games -listGroups -listQueues -exit");
+                break;
         }
+    }
+
+    private static string Describe(Group group) =>
+        $"{string.Join(", ", group.Members)}{(group.Queued ? " (en cola)" : "")}{(group.Match == null ? "" : " (aceptando partida)")}";
+
+    private static void Print(IEnumerable<object> lines)
+    {
+        var all = lines.ToList();
+        foreach (var line in all) Console.WriteLine($"  {line}");
+        Console.WriteLine($"Total: {all.Count}");
     }
 }

@@ -28,6 +28,11 @@ public class GameManager : MonoBehaviour
             Debug.Log("Instance already exists, destroying object!");
             Destroy(this);
         }
+        // Son estáticos: conservarían los objetos ya destruidos de la partida anterior
+        players.Clear();
+        itemSpawners.Clear();
+        projectiles.Clear();
+        enemies.Clear();
     }
 
     /// <summary>Spawns a player.</summary>

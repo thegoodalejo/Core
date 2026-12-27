@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using System.Net;
 using System.Net.Sockets;
 using System;
@@ -10,12 +11,12 @@ public class ClientModel : MonoBehaviour
     public static ClientModel instance;
     public static int dataBufferSize = 4096;
 
-    public string ip = "127.0.0.1";
     public int myId = 0;
     public TCP tcp;
     public UDP udp;
 
     private bool isConnected = false;
+    private float nextUdpHello;
     private delegate void PacketHandler(Packet _packet);
     private static Dictionary<int, PacketHandler> packetHandlers;
 
@@ -34,7 +35,22 @@ public class ClientModel : MonoBehaviour
 
     private void OnApplicationQuit()
     {
-        Disconnect(); // Disconnect when the game is closed
+        Close(); // Disconnect when the game is closed
+    }
+
+    private void OnDestroy()
+    {
+        Close(); // Al cambiar de escena
+    }
+
+    private void Update()
+    {
+        // UDP puede perder datagramas: se repite el saludo hasta que el servidor empiece a mandar
+        if (isConnected && udp.socket != null && !udp.isReceiving && Time.time >= nextUdpHello)
+        {
+            nextUdpHello = Time.time + 0.5f;
+            ClientSend.UdpHello();
+        }
     }
 
     /// <summary>Attempts to connect to the server.</summary>
@@ -68,17 +84,22 @@ public class ClientModel : MonoBehaviour
             };
 
             receiveBuffer = new byte[dataBufferSize];
-            Debug.Log($"Listening Game by {instance.ip}:{LoginClient.instance.gamePort+10000}");
-            socket.BeginConnect(instance.ip, LoginClient.instance.gamePort+10000, ConnectCallback, socket);
+            Debug.Log($"Listening Game by {LoginClient.instance.ip}:{LoginClient.instance.gamePort+10000}");
+            // El servidor de partida corre en el mismo equipo que el lobby
+            socket.BeginConnect(LoginClient.instance.ip, LoginClient.instance.gamePort+10000, ConnectCallback, socket);
         }
 
         /// <summary>Initializes the newly connected client's TCP-related info.</summary>
         private void ConnectCallback(IAsyncResult _result)
         {
-            socket.EndConnect(_result);
-
-            if (!socket.Connected)
+            try
             {
+                socket.EndConnect(_result);
+            }
+            catch (Exception _ex)
+            {
+                Debug.Log($"Error connecting to game server: {_ex.Message}");
+                Disconnect();
                 return;
             }
 
@@ -121,7 +142,7 @@ public class ClientModel : MonoBehaviour
                 byte[] _data = new byte[_byteLength];
                 Array.Copy(receiveBuffer, _data, _byteLength);
 
-                receivedData.Reset(HandleData(_data)); // Reset receivedData if all data was handled
+                HandleData(_data);
                 stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, null);
             }
             catch
@@ -132,27 +153,11 @@ public class ClientModel : MonoBehaviour
 
         /// <summary>Prepares received data to be used by the appropriate packet handler methods.</summary>
         /// <param name="_data">The recieved data.</param>
-        private bool HandleData(byte[] _data)
+        private void HandleData(byte[] _data)
         {
-            //Debug.Log("Inc TCP from Game rooom");
-            int _packetLength = 0;
             receivedData.SetBytes(_data);
-
-            if (receivedData.UnreadLength() >= 4)
+            foreach (byte[] _packetBytes in receivedData.ReadFrames())
             {
-                // If client's received data contains a packet
-                _packetLength = receivedData.ReadInt();
-                if (_packetLength <= 0)
-                {
-                    // If packet contains no data
-                    return true; // Reset receivedData instance to allow it to be reused
-                }
-            }
-
-            while (_packetLength > 0 && _packetLength <= receivedData.UnreadLength())
-            {
-                // While packet contains data AND packet data length doesn't exceed the length of the packet we're reading
-                byte[] _packetBytes = receivedData.ReadBytes(_packetLength);
                 ThreadManager.ExecuteOnMainThread(() =>
                 {
                     using (Packet _packet = new Packet(_packetBytes))
@@ -161,26 +166,7 @@ public class ClientModel : MonoBehaviour
                         packetHandlers[_packetId](_packet); // Call appropriate method to handle the packet
                     }
                 });
-
-                _packetLength = 0; // Reset packet length
-                if (receivedData.UnreadLength() >= 4)
-                {
-                    // If client's received data contains another packet
-                    _packetLength = receivedData.ReadInt();
-                    if (_packetLength <= 0)
-                    {
-                        // If packet contains no data
-                        return true; // Reset receivedData instance to allow it to be reused
-                    }
-                }
             }
-
-            if (_packetLength <= 1)
-            {
-                return true; // Reset receivedData instance to allow it to be reused
-            }
-
-            return false;
         }
 
         /// <summary>Disconnects from the server and cleans up the TCP connection.</summary>
@@ -199,26 +185,20 @@ public class ClientModel : MonoBehaviour
     {
         public UdpClient socket;
         public IPEndPoint endPoint;
-
-        public UDP()
-        {
-            endPoint = new IPEndPoint(IPAddress.Parse(instance.ip), LoginClient.instance.gamePort+10000);
-            Debug.Log("UDP endpoint: " + endPoint);
-        }
+        /// <summary>Ya llegó algo por UDP: el servidor conoce la dirección de este cliente.</summary>
+        public bool isReceiving;
 
         /// <summary>Attempts to connect to the server via UDP.</summary>
         /// <param name="_localPort">The port number to bind the UDP socket to.</param>
         public void Connect(int _localPort)
         {
+            // La misma dirección que TCP: así la IP configurada también puede ser un nombre
+            endPoint = (IPEndPoint)instance.tcp.socket.Client.RemoteEndPoint;
+            endPoint.Address = endPoint.Address.MapToIPv4();
             socket = new UdpClient(_localPort);
 
             socket.Connect(endPoint);
             socket.BeginReceive(ReceiveCallback, null);
-
-            using (Packet _packet = new Packet())
-            {
-                SendData(_packet);
-            }
         }
 
         /// <summary>Sends data to the client via UDP.</summary>
@@ -245,6 +225,7 @@ public class ClientModel : MonoBehaviour
             try
             {
                 byte[] _data = socket.EndReceive(_result, ref endPoint);
+                isReceiving = true;
                 socket.BeginReceive(ReceiveCallback, null);
 
                 if (_data.Length < 4)
@@ -317,15 +298,34 @@ public class ClientModel : MonoBehaviour
         Debug.Log("Initialized packets.");
     }
 
-    /// <summary>Disconnects from the server and stops all network traffic.</summary>
-    private void Disconnect()
+    /// <summary>Deja la partida y vuelve al menú. Se puede llamar desde cualquier hilo.</summary>
+    public void Disconnect()
     {
-        if (isConnected)
+        if (Close())
         {
-            isConnected = false;
-            tcp.socket.Close();
-            udp.socket.Close();
-            Debug.Log("Disconnected from server.");
+            ThreadManager.ExecuteOnMainThread(() =>
+            {
+                LoginClientSend.DisolveGroupRequest(); // Avisa al lobby de que este jugador vuelve a estar libre
+                LoginClient.instance.isLoadFriends = true;
+                SceneManager.LoadScene("Menu");
+            });
         }
+    }
+
+    /// <summary>Stops all network traffic. Returns false if it was already stopped.</summary>
+    private bool Close()
+    {
+        if (!isConnected)
+        {
+            return false;
+        }
+        isConnected = false;
+        tcp.socket.Close();
+        if (udp.socket != null)
+        {
+            udp.socket.Close();
+        }
+        Debug.Log("Disconnected from server.");
+        return true;
     }
 }
