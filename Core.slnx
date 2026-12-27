@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LeyendsServer.Tests/LeyendsServer.Tests.csproj" />
+  <Project Path="LeyendsServer/LeyendsServer.csproj" />
+</Solution>
