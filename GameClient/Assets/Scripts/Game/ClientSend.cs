@@ -34,6 +34,17 @@ public class ClientSend : MonoBehaviour
         }
     }
 
+    /// <summary>Primer mensaje UDP: con él, el servidor aprende a qué dirección mandar.</summary>
+    public static void UdpHello()
+    {
+        using (Packet _packet = new Packet((int)ClientPackets.udpHello))
+        {
+            _packet.Write(LoginClient.instance.gameToken);
+
+            SendUDPData(_packet);
+        }
+    }
+
     /// <summary>Sends player input to the server.</summary>
     /// <param name="_inputs"></param>
     public static void PlayerMovement(bool[] _inputs)

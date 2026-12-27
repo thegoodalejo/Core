@@ -28,9 +28,12 @@ public class HandleClientMsg
         {
             Debug.Log($"Player \"{_username}\" (ID: {_fromClient}) has assumed the wrong client ID ({_clientIdCheck})!");
         }
-        // Now that we have the client's id, connect UDP
-        _client.udp.Connect(_endPoint);
         _client.SendIntoGame(_username);
+    }
+
+    /// <summary>Se atiende al llegar (HostClients.AcceptUdpHello); aquí solo caen las repeticiones.</summary>
+    public static void UdpHello(int _fromClient, Packet _packet)
+    {
     }
 
     public static void PlayerMovement(int _fromClient, Packet _packet)

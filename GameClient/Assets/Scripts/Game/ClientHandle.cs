@@ -112,13 +112,8 @@ public class ClientHandle : MonoBehaviour
     {
         int _projectileId = _packet.ReadInt();
         Vector3 _position = _packet.ReadVector3();
-        int _thrownByPlayer = _packet.ReadInt();
 
         GameManager.instance.SpawnProjectile(_projectileId, _position);
-        if (GameManager.players.TryGetValue(_thrownByPlayer, out PlayerManager _player))
-        {
-            _player.itemCount--;
-        }
     }
 
     public static void ProjectilePosition(Packet _packet)

@@ -128,8 +128,6 @@ public class ClientModel
     public class UDP
     {
         public IPEndPoint endPoint;
-        /// <summary>El cliente ya envió un datagrama desde endPoint.</summary>
-        public bool confirmed;
 
         private int id;
 
@@ -173,7 +171,6 @@ public class ClientModel
         public void Disconnect()
         {
             endPoint = null;
-            confirmed = false;
         }
     }
 

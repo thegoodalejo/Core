@@ -33,7 +33,8 @@ public enum FromClientPackets
     welcomeReceived = 1,
     playerMovement,
     playerShoot,
-    playerThrowItem
+    playerThrowItem,
+    udpHello
 }
 public enum FromServerPackets
 {

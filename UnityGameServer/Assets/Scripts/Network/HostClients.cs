@@ -115,17 +115,15 @@ public class HostClients
                 int _clientId = _packet.ReadInt();
                 lock (clients)
                 {
-                    if (!clients.TryGetValue(_clientId, out ClientModel _client) || _client.udp.endPoint == null)
+                    if (!clients.TryGetValue(_clientId, out ClientModel _client) || _client.tcp.socket == null)
                     {
                         return;
                     }
-                    // El primer datagrama fija el puerto real (un router puede cambiarlo), pero solo desde la IP de su TCP
-                    if (!_client.udp.confirmed && _client.udp.endPoint.Address.Equals(_clientEndPoint.Address))
+                    if (_client.udp.endPoint == null)
                     {
-                        _client.udp.Connect(_clientEndPoint);
-                        _client.udp.confirmed = true;
+                        AcceptUdpHello(_client, _clientEndPoint, _packet);
                     }
-                    if (_client.udp.endPoint.Equals(_clientEndPoint) && _packet.UnreadLength() >= 4)
+                    else if (_client.udp.endPoint.Equals(_clientEndPoint))
                     {
                         _client.udp.HandleData(_packet);
                     }
@@ -135,6 +133,21 @@ public class HostClients
         catch (Exception _ex)
         {
             Debug.Log($"Error receiving UDP data: {_ex}");
+        }
+    }
+
+    /// <summary>
+    /// Fija el destino UDP del jugador con el origen real del datagrama: detrás de un router no es el puerto de su TCP.
+    /// Exige el token de la partida y la misma IP que su TCP, para que nadie reciba los datos de otro.
+    /// </summary>
+    private static void AcceptUdpHello(ClientModel _client, IPEndPoint _from, Packet _packet)
+    {
+        _packet.ReadInt(); // Longitud
+        IPEndPoint _tcpEndPoint = (IPEndPoint)_client.tcp.socket.Client.RemoteEndPoint;
+        if (_packet.ReadInt() == (int)FromClientPackets.udpHello && _packet.ReadString() == roomToken
+            && _tcpEndPoint.Address.Equals(_from.Address))
+        {
+            _client.udp.Connect(_from);
         }
     }
 
@@ -185,7 +198,8 @@ public class HostClients
             { (int)FromClientPackets.welcomeReceived, HandleClientMsg.WelcomeReceived },
             { (int)FromClientPackets.playerMovement, HandleClientMsg.PlayerMovement },
             { (int)FromClientPackets.playerShoot, HandleClientMsg.PlayerShoot },
-            { (int)FromClientPackets.playerThrowItem, HandleClientMsg.PlayerThrowItem }
+            { (int)FromClientPackets.playerThrowItem, HandleClientMsg.PlayerThrowItem },
+            { (int)FromClientPackets.udpHello, HandleClientMsg.UdpHello }
         };
         Debug.Log("Initialized packets.");
     }

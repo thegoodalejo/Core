@@ -11,12 +11,12 @@ public class ClientModel : MonoBehaviour
     public static ClientModel instance;
     public static int dataBufferSize = 4096;
 
-    public string ip = "127.0.0.1";
     public int myId = 0;
     public TCP tcp;
     public UDP udp;
 
     private bool isConnected = false;
+    private float nextUdpHello;
     private delegate void PacketHandler(Packet _packet);
     private static Dictionary<int, PacketHandler> packetHandlers;
 
@@ -41,6 +41,16 @@ public class ClientModel : MonoBehaviour
     private void OnDestroy()
     {
         Close(); // Al cambiar de escena
+    }
+
+    private void Update()
+    {
+        // UDP puede perder datagramas: se repite el saludo hasta que el servidor empiece a mandar
+        if (isConnected && udp.socket != null && !udp.isReceiving && Time.time >= nextUdpHello)
+        {
+            nextUdpHello = Time.time + 0.5f;
+            ClientSend.UdpHello();
+        }
     }
 
     /// <summary>Attempts to connect to the server.</summary>
@@ -74,8 +84,9 @@ public class ClientModel : MonoBehaviour
             };
 
             receiveBuffer = new byte[dataBufferSize];
-            Debug.Log($"Listening Game by {instance.ip}:{LoginClient.instance.gamePort+10000}");
-            socket.BeginConnect(instance.ip, LoginClient.instance.gamePort+10000, ConnectCallback, socket);
+            Debug.Log($"Listening Game by {LoginClient.instance.ip}:{LoginClient.instance.gamePort+10000}");
+            // El servidor de partida corre en el mismo equipo que el lobby
+            socket.BeginConnect(LoginClient.instance.ip, LoginClient.instance.gamePort+10000, ConnectCallback, socket);
         }
 
         /// <summary>Initializes the newly connected client's TCP-related info.</summary>
@@ -174,26 +185,20 @@ public class ClientModel : MonoBehaviour
     {
         public UdpClient socket;
         public IPEndPoint endPoint;
-
-        public UDP()
-        {
-            endPoint = new IPEndPoint(IPAddress.Parse(instance.ip), LoginClient.instance.gamePort+10000);
-            Debug.Log("UDP endpoint: " + endPoint);
-        }
+        /// <summary>Ya llegó algo por UDP: el servidor conoce la dirección de este cliente.</summary>
+        public bool isReceiving;
 
         /// <summary>Attempts to connect to the server via UDP.</summary>
         /// <param name="_localPort">The port number to bind the UDP socket to.</param>
         public void Connect(int _localPort)
         {
+            // La misma dirección que TCP: así la IP configurada también puede ser un nombre
+            endPoint = (IPEndPoint)instance.tcp.socket.Client.RemoteEndPoint;
+            endPoint.Address = endPoint.Address.MapToIPv4();
             socket = new UdpClient(_localPort);
 
             socket.Connect(endPoint);
             socket.BeginReceive(ReceiveCallback, null);
-
-            using (Packet _packet = new Packet())
-            {
-                SendData(_packet);
-            }
         }
 
         /// <summary>Sends data to the client via UDP.</summary>
@@ -220,6 +225,7 @@ public class ClientModel : MonoBehaviour
             try
             {
                 byte[] _data = socket.EndReceive(_result, ref endPoint);
+                isReceiving = true;
                 socket.BeginReceive(ReceiveCallback, null);
 
                 if (_data.Length < 4)

@@ -18,6 +18,7 @@ public partial class LoginClient : MonoBehaviour
 
     public static LoginClient instance;
     public static int dataBufferSize = 4096;
+    [Tooltip("Dirección del lobby y de las partidas. En el ejecutable se puede cambiar con: -ip <dirección>")]
     public string ip = "127.0.0.1";
     public string token = "";
     public int port = 26940;
@@ -44,6 +45,14 @@ public partial class LoginClient : MonoBehaviour
         {
             Debug.Log("Login instance already exists, destroying object!");
             Destroy(this);
+        }
+        string[] _args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < _args.Length - 1; i++)
+        {
+            if (_args[i] == "-ip")
+            {
+                instance.ip = _args[i + 1];
+            }
         }
         instance.strPlayerName = "Loading...";
         instance.groupSize = 0;

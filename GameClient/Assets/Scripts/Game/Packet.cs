@@ -32,7 +32,8 @@ public enum ClientPackets
     welcomeReceived = 1,
     playerMovement,
     playerShoot,
-    playerThrowItem
+    playerThrowItem,
+    udpHello
 }
 
 public class Packet : IDisposable
