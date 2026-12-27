@@ -9,9 +9,15 @@ public class HandleServerMsg : MonoBehaviour
     {
         string _token = _packet.ReadString();
         int _myRid = _packet.ReadInt();
-        Debug.Log($"Temp Token: {_token}");
+        if (_packet.UnreadLength() >= 4)
+        {
+            // Lobby actual: manda el aforo de la sala y su token es el que presentarán los jugadores
+            ListenServer.instance.maxPlayers = _packet.ReadInt();
+            HostClients.SetMaxPlayers(ListenServer.instance.maxPlayers);
+            HostClients.roomToken = _token;
+        }
         Debug.Log($"Room ID: {_myRid}");
-        SendToServer.WelcomeReceived($"Server [{_myRid}]: Temp Token: {_token} Room ID: {_myRid} Port: {ListenServer.instance.tcp.port} MaxPlayers: {ListenServer.instance.maxPlayers}");
+        SendToServer.WelcomeReceived($"Server [{_myRid}]: Room ID: {_myRid} Port: {ListenServer.instance.tcp.port} MaxPlayers: {ListenServer.instance.maxPlayers}");
     }
     public static void GetMap(Packet _packet)//ID:2
     {

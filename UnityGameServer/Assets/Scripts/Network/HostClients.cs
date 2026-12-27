@@ -13,6 +13,9 @@ public class HostClients
     public delegate void PacketHandler(int _fromClient, Packet _packet);
     public static Dictionary<int, PacketHandler> packetHandlers;
 
+    /// <summary>Token de la partida que envía el lobby; vacío si no lo envió y entonces no se comprueba.</summary>
+    public static string roomToken = "";
+
     private static TcpListener tcpListener;
     private static UdpClient udpListener;
 
@@ -32,7 +35,7 @@ public class HostClients
         tcpListener.BeginAcceptTcpClient(TCPConnectCallback, null);
 
         udpListener = new UdpClient(Port);
-        udpListener.BeginReceive(UDPReceiveCallback, null);
+        BeginReceiveUDP();
 
         Debug.Log($"Hosting Players by port: {Port}.");
     }
@@ -44,53 +47,88 @@ public class HostClients
         tcpListener.BeginAcceptTcpClient(TCPConnectCallback, null);
         
 
-        for (int i = 1; i <= MaxPlayers; i++)
+        // Dos conexiones simultáneas llegan en hilos distintos: sin el lock podrían quedarse el mismo hueco
+        lock (clients)
         {
-            if (clients[i].tcp.socket == null)
+            for (int i = 1; i <= MaxPlayers; i++)
             {
-                Debug.Log($"Inc conn from {_client.Client.RemoteEndPoint} on clients[{i}]");
-                clients[i].tcp.Connect(_client);
-                return;
+                if (clients[i].tcp.socket == null)
+                {
+                    Debug.Log($"Inc conn from {_client.Client.RemoteEndPoint} on clients[{i}]");
+                    clients[i].tcp.Connect(_client);
+                    return;
+                }
             }
         }
 
         Debug.Log($"{_client.Client.RemoteEndPoint} failed to connect: Server full!");
+        _client.Close();
+    }
+
+    private static void BeginReceiveUDP()
+    {
+        while (true)
+        {
+            try
+            {
+                udpListener.BeginReceive(UDPReceiveCallback, null);
+                return;
+            }
+            catch (SocketException)
+            {
+                // En Windows, el aviso de que un cliente cerró su puerto llega como error de recepción
+            }
+            catch (ObjectDisposedException)
+            {
+                return; // Servidor parado
+            }
+        }
     }
 
     /// <summary>Receives incoming UDP data.</summary>
     private static void UDPReceiveCallback(IAsyncResult _result)
     {
+        IPEndPoint _clientEndPoint = new IPEndPoint(IPAddress.Any, 0);
+        byte[] _data;
         try
         {
-            IPEndPoint _clientEndPoint = new IPEndPoint(IPAddress.Any, 0);
-            byte[] _data = udpListener.EndReceive(_result, ref _clientEndPoint);
-            udpListener.BeginReceive(UDPReceiveCallback, null);
+            _data = udpListener.EndReceive(_result, ref _clientEndPoint);
+        }
+        catch (ObjectDisposedException)
+        {
+            return; // Servidor parado
+        }
+        catch (SocketException)
+        {
+            _data = new byte[0];
+        }
+        BeginReceiveUDP(); // Pase lo que pase se sigue recibiendo: si no, un error dejaba sin UDP a todos
 
-            if (_data.Length < 4)
-            {
-                return;
-            }
-
+        if (_data.Length < 4)
+        {
+            return;
+        }
+        try
+        {
             using (Packet _packet = new Packet(_data))
             {
                 int _clientId = _packet.ReadInt();
-
-                if (_clientId == 0)
+                lock (clients)
                 {
-                    return;
-                }
-
-                if (clients[_clientId].udp.endPoint == null)
-                {
-                    // If this is a new connection
-                    clients[_clientId].udp.Connect(_clientEndPoint);
-                    return;
-                }
-
-                if (clients[_clientId].udp.endPoint.ToString() == _clientEndPoint.ToString())
-                {
-                    // Ensures that the client is not being impersonated by another by sending a false clientID
-                    clients[_clientId].udp.HandleData(_packet);
+                    if (!clients.TryGetValue(_clientId, out ClientModel _client) || _client.udp.endPoint == null)
+                    {
+                        return;
+                    }
+                    // El primer datagrama fija el puerto real (un router puede cambiarlo), pero solo desde la IP de su TCP
+                    if (!_client.udp.confirmed && _client.udp.endPoint.Address.Equals(_clientEndPoint.Address))
+                    {
+                        _client.udp.Connect(_clientEndPoint);
+                        _client.udp.confirmed = true;
+                    }
+                    if (_client.udp.endPoint.Equals(_clientEndPoint) && _packet.UnreadLength() >= 4)
+                    {
+                        _client.udp.HandleData(_packet);
+                    }
                 }
             }
         }
@@ -122,13 +160,26 @@ public class HostClients
         // Empty
     }
 
+    /// <summary>Cambia el aforo. Lo decide el lobby, que sabe de cuántos jugadores es la sala.</summary>
+    public static void SetMaxPlayers(int _maxPlayers)
+    {
+        lock (clients)
+        {
+            for (int i = 1; i <= _maxPlayers; i++)
+            {
+                if (!clients.ContainsKey(i))
+                {
+                    clients.Add(i, new ClientModel(i));
+                }
+            }
+            MaxPlayers = _maxPlayers;
+        }
+    }
+
     /// <summary>Initializes all necessary server data.</summary>
     private static void InitializeServerData()
     {
-        for (int i = 1; i <= MaxPlayers+1; i++)
-        {
-            clients.Add(i, new ClientModel(i));
-        }
+        SetMaxPlayers(MaxPlayers);
         packetHandlers = new Dictionary<int, PacketHandler>()
         {
             { (int)FromClientPackets.welcomeReceived, HandleClientMsg.WelcomeReceived },

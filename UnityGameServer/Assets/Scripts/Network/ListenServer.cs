@@ -11,6 +11,7 @@ public class ListenServer : MonoBehaviour
     public TCP tcp;
     public int maxPlayers;
     private bool isConnected = false;
+    private bool launchedByLobby = false;
     private delegate void PacketHandler(Packet _packet);
     private static Dictionary<int, PacketHandler> packetHandlers;
     private void Awake()
@@ -35,6 +36,7 @@ public class ListenServer : MonoBehaviour
             if (args[i] == "-port")
             {
                 _port = Int32.Parse(args[i + 1]);
+                launchedByLobby = true;
             }
             if (args[i] == "-maxPlayers")
             {
@@ -58,6 +60,11 @@ public class ListenServer : MonoBehaviour
         {
             isConnected = false;
             tcp.socket.Close();
+            if (launchedByLobby)
+            {
+                // Sin lobby esta sala no sirve, y el proceso dejaría su puerto ocupado
+                ThreadManager.ExecuteOnMainThread(() => Application.Quit());
+            }
         }
     }
     public class TCP
@@ -92,9 +99,14 @@ public class ListenServer : MonoBehaviour
         /// <summary>Initializes the newly connected client's TCP-related info.</summary>
         private void ConnectCallback(IAsyncResult _result)
         {
-            socket.EndConnect(_result);
-            if (!socket.Connected)
+            try
             {
+                socket.EndConnect(_result);
+            }
+            catch (Exception _ex)
+            {
+                Debug.LogError($"No hay lobby en {ip}:{port}. Arranca LeyendsServer antes que este servidor. {_ex.Message}");
+                Disconnect();
                 return;
             }
             stream = socket.GetStream();
@@ -133,7 +145,7 @@ public class ListenServer : MonoBehaviour
 
                 byte[] _data = new byte[_byteLength];
                 Array.Copy(receiveBuffer, _data, _byteLength);
-                receivedData.Reset(HandleData(_data)); // Reset receivedData if all data was handled
+                HandleData(_data);
                 stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, null);
             }
             catch
@@ -145,25 +157,11 @@ public class ListenServer : MonoBehaviour
 
         /// <summary>Prepares received data to be used by the appropriate packet handler methods.</summary>
         /// <param name="_data">The recieved data.</param>
-        private bool HandleData(byte[] _data)
+        private void HandleData(byte[] _data)
         {
-            int _packetLength = 0;
             receivedData.SetBytes(_data);
-
-            if (receivedData.UnreadLength() >= 4)
+            foreach (byte[] _packetBytes in receivedData.ReadFrames())
             {
-                // If client's received data contains a packet
-                _packetLength = receivedData.ReadInt();
-                if (_packetLength <= 0)
-                {
-                    // If packet contains no data
-                    return true; // Reset receivedData instance to allow it to be reused
-                }
-            }
-            while (_packetLength > 0 && _packetLength <= receivedData.UnreadLength())
-            {
-                // While packet contains data AND packet data length doesn't exceed the length of the packet we're reading
-                byte[] _packetBytes = receivedData.ReadBytes(_packetLength);
                 ThreadManager.ExecuteOnMainThread(() =>
                 {
                     using (Packet _packet = new Packet(_packetBytes))
@@ -173,25 +171,7 @@ public class ListenServer : MonoBehaviour
                         packetHandlers[_packetId](_packet); // Call appropriate method to handle the packet
                     }
                 });
-                _packetLength = 0; // Reset packet length
-                if (receivedData.UnreadLength() >= 4)
-                {
-                    // If client's received data contains another packet
-                    _packetLength = receivedData.ReadInt();
-                    if (_packetLength <= 0)
-                    {
-                        // If packet contains no data
-                        return true; // Reset receivedData instance to allow it to be reused
-                    }
-                }
             }
-
-            if (_packetLength <= 1)
-            {
-                return true; // Reset receivedData instance to allow it to be reused
-            }
-
-            return false;
         }
 
         /// <summary>Disconnects from the server and cleans up the TCP connection.</summary>

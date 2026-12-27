@@ -13,6 +13,7 @@ public class Projectile : MonoBehaviour
     public Vector3 initialForce;
     public float explosionRadius = 1.5f;
     public float explosionDamage = 75f;
+    private bool exploded;
 
     private void Start()
     {
@@ -44,6 +45,11 @@ public class Projectile : MonoBehaviour
 
     private void Explode()
     {
+        if (exploded)
+        {
+            return; // Destroy actúa al final del frame: dos choques seguidos harían daño doble
+        }
+        exploded = true;
         SendToClient.ProjectileExploded(this);
 
         Collider[] _colliders = Physics.OverlapSphere(transform.position, explosionRadius);

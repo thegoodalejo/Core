@@ -46,7 +46,14 @@ public class ThreadManager : MonoBehaviour
 
             for (int i = 0; i < executeCopiedOnMainThread.Count; i++)
             {
-                executeCopiedOnMainThread[i]();
+                try
+                {
+                    executeCopiedOnMainThread[i]();
+                }
+                catch (Exception _ex)
+                {
+                    Debug.LogException(_ex); // Un mensaje mal formado no debe descartar los demás
+                }
             }
         }
     }

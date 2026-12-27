@@ -25,6 +25,7 @@ public class Enemy : MonoBehaviour
     public float idleDuration = 1f;
 
     private bool isPatrolRoutineRunning;
+    private Coroutine patrolRoutine;
     private float yVelocity = 0;
 
     private void Start()
@@ -82,7 +83,7 @@ public class Enemy : MonoBehaviour
                             if (isPatrolRoutineRunning)
                             {
                                 isPatrolRoutineRunning = false;
-                                StopCoroutine(StartPatrol());
+                                StopCoroutine(patrolRoutine);
                             }
 
                             state = EnemyState.chase;
@@ -100,7 +101,7 @@ public class Enemy : MonoBehaviour
     {
         if (!isPatrolRoutineRunning)
         {
-            StartCoroutine(StartPatrol());
+            patrolRoutine = StartCoroutine(StartPatrol());
         }
 
         Move(transform.forward, patrolSpeed);

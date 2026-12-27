@@ -47,6 +47,7 @@ public enum ToServerPackets
 
 public class Packet : IDisposable
 {
+    private const int MaxFrameLength = 1 << 20;
     private List<byte> buffer;
     private byte[] readableBuffer;
     private int readPos;
@@ -119,6 +120,30 @@ public class Packet : IDisposable
         return Length() - readPos; // Return the remaining length (unread)
     }
 
+    /// <summary>Extrae los mensajes completos acumulados y conserva el resto, aunque la cabecera llegue partida.</summary>
+    public List<byte[]> ReadFrames()
+    {
+        List<byte[]> _frames = new List<byte[]>();
+        while (UnreadLength() >= 4)
+        {
+            int _length = ReadInt(false);
+            if (_length <= 0 || _length > MaxFrameLength)
+            {
+                throw new Exception($"Invalid packet length: {_length}");
+            }
+            if (UnreadLength() < 4 + _length)
+            {
+                break;
+            }
+            readPos += 4;
+            _frames.Add(ReadBytes(_length));
+        }
+        buffer.RemoveRange(0, readPos);
+        readableBuffer = buffer.ToArray();
+        readPos = 0;
+        return _frames;
+    }
+
     /// <summary>Resets the packet instance to allow it to be reused.</summary>
     /// <param name="_shouldReset">Whether or not to reset the packet.</param>
     public void Reset(bool _shouldReset = true)
@@ -183,8 +208,9 @@ public class Packet : IDisposable
     /// <param name="_value">The string to add.</param>
     public void Write(string _value)
     {
-        Write(_value.Length); // Add the length of the string to the packet
-        buffer.AddRange(Encoding.ASCII.GetBytes(_value)); // Add the string itself
+        byte[] _bytes = Encoding.UTF8.GetBytes(_value);
+        Write(_bytes.Length); // Add the length in bytes (not in characters) to the packet
+        buffer.AddRange(_bytes); // Add the string itself
     }
     /// <summary>Adds a Vector3 to the packet.</summary>
     /// <param name="_value">The Vector3 to add.</param>
@@ -361,7 +387,7 @@ public class Packet : IDisposable
         try
         {
             int _length = ReadInt(); // Get the length of the string
-            string _value = Encoding.ASCII.GetString(readableBuffer, readPos, _length); // Convert the bytes to a string
+            string _value = Encoding.UTF8.GetString(readableBuffer, readPos, _length); // Convert the bytes to a string
             if (_moveReadPos && _value.Length > 0)
             {
                 // If _moveReadPos is true string is not empty
