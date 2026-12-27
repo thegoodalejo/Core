@@ -22,6 +22,7 @@ public class FriendAndGroupTests
         Assert.Equal(bea.Session.UserId.ToString(), status.ReadString());
         status.ReadInt();
         Assert.False(status.ReadBool());
+        Assert.Equal(0, status.UnreadLength); // El original añadía aquí la lista de amigos de bea.
 
         // Al volver a entrar, la amistad sale del almacén.
         var stored = await lobby.Store.FindByUserName("bea");

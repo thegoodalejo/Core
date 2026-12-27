@@ -12,11 +12,16 @@ public class ProtocolContractTests
     private const string ClientPacket = "GameClient/Assets/Scripts/Game/Packet.cs";
     private const string GamePacket = "UnityGameServer/Assets/Scripts/Packet.cs";
 
-    private static string[] ReadEnum(string file, string name)
+    private static string ReadSource(string file)
     {
         string root = typeof(ProtocolContractTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(a => a.Key == "RepoRoot").Value!;
-        var match = Regex.Match(File.ReadAllText(Path.Combine(root, file)), $@"enum {name}\s*\{{([^}}]*)\}}");
+        return File.ReadAllText(Path.Combine(root, file));
+    }
+
+    private static string[] ReadEnum(string file, string name)
+    {
+        var match = Regex.Match(ReadSource(file), $@"enum {name}\s*\{{([^}}]*)\}}");
         Assert.True(match.Success, $"No está el enum {name} en {file}");
         string[] members = match.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         // Solo el primero lleva número (= 1); así la posición basta para comparar.
@@ -52,6 +57,18 @@ public class ProtocolContractTests
     {
         Assert.Equal(ReadEnum(GamePacket, "ToClientPackets"), ReadEnum(ClientPacket, "ServerPackets"));
         Assert.Equal(ReadEnum(GamePacket, "FromClientPackets"), ReadEnum(ClientPacket, "ClientPackets"));
+    }
+
+    [Theory]
+    [InlineData(ClientPacket)]
+    [InlineData(GamePacket)]
+    public void Los_textos_de_Unity_van_en_UTF8_con_la_longitud_en_bytes(string file)
+    {
+        string source = ReadSource(file);
+
+        Assert.DoesNotContain("Encoding.ASCII", source);
+        Assert.Contains("Encoding.UTF8.GetString(readableBuffer, readPos, _length)", source);
+        Assert.Matches(@"_bytes = Encoding\.UTF8\.GetBytes\(_value\);\s*Write\(_bytes\.Length\);", source);
     }
 
     [Fact]
