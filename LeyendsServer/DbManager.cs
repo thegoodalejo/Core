@@ -46,7 +46,7 @@ namespace LeyendsServer
                 {
                     return new User();
                 }
-            } //xiEUli^WkkA38cTnKnWQ
+            }
             catch (Exception ex)
             {
                 Console.WriteLine("Error Auth DB:" + ex.Message);
