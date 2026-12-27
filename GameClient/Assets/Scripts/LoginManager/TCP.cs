@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System;
 using System.Threading.Tasks;
 using System.Threading;
-using UnityEngine.UI;
 
 public partial class LoginClient
 {
@@ -26,19 +25,19 @@ public partial class LoginClient
             receiveBuffer = new byte[dataBufferSize];
             socket.BeginConnect(instance.ip, instance.port, ConnectCallback, socket);
             Debug.Log($"Listening Server by {instance.ip}:{instance.port} ");
-            if (!socket.Connected)
-            {
-                LoginUIManager.instance.text.text = "No se pudo conectar";
-                LoginUIManager.instance.logIn.GetComponent<Button>().interactable = true;
-            }
         }
 
         /// <summary>Initializes the newly connected client's TCP-related info.</summary>
         private void ConnectCallback(IAsyncResult _result)
         {
-            socket.EndConnect(_result);
-            if (!socket.Connected)
+            try
             {
+                socket.EndConnect(_result);
+            }
+            catch (Exception _ex)
+            {
+                Debug.Log($"Error connecting to server: {_ex.Message}");
+                Disconnect();
                 return;
             }
             stream = socket.GetStream();
@@ -77,7 +76,7 @@ public partial class LoginClient
 
                 byte[] _data = new byte[_byteLength];
                 Array.Copy(receiveBuffer, _data, _byteLength);
-                receivedData.Reset(HandleData(_data)); // Reset receivedData if all data was handled
+                HandleData(_data);
                 stream.BeginRead(receiveBuffer, 0, dataBufferSize, ReceiveCallback, null);
             }
             catch
@@ -89,25 +88,11 @@ public partial class LoginClient
 
         /// <summary>Prepares received data to be used by the appropriate packet handler methods.</summary>
         /// <param name="_data">The recieved data.</param>
-        private bool HandleData(byte[] _data)
+        private void HandleData(byte[] _data)
         {
-            int _packetLength = 0;
             receivedData.SetBytes(_data);
-
-            if (receivedData.UnreadLength() >= 4)
+            foreach (byte[] _packetBytes in receivedData.ReadFrames())
             {
-                // If client's received data contains a packet
-                _packetLength = receivedData.ReadInt();
-                if (_packetLength <= 0)
-                {
-                    // If packet contains no data
-                    return true; // Reset receivedData instance to allow it to be reused
-                }
-            }
-            while (_packetLength > 0 && _packetLength <= receivedData.UnreadLength())
-            {
-                // While packet contains data AND packet data length doesn't exceed the length of the packet we're reading
-                byte[] _packetBytes = receivedData.ReadBytes(_packetLength);
                 LoginThreadManager.ExecuteOnMainThread(() =>
                 {
                     using (Packet _packet = new Packet(_packetBytes))
@@ -117,25 +102,7 @@ public partial class LoginClient
                         packetHandlers[_packetId](_packet); // Call appropriate method to handle the packet
                     }
                 });
-                _packetLength = 0; // Reset packet length
-                if (receivedData.UnreadLength() >= 4)
-                {
-                    // If client's received data contains another packet
-                    _packetLength = receivedData.ReadInt();
-                    if (_packetLength <= 0)
-                    {
-                        // If packet contains no data
-                        return true; // Reset receivedData instance to allow it to be reused
-                    }
-                }
             }
-
-            if (_packetLength <= 1)
-            {
-                return true; // Reset receivedData instance to allow it to be reused
-            }
-
-            return false;
         }
 
         /// <summary>Disconnects from the server and cleans up the TCP connection.</summary>

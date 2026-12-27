@@ -89,7 +89,7 @@ public class AlertManager : MonoBehaviour
         controller.btnConfirm.SetActive(true);
         _alerPrefab.SetActive(true);
         await Task.Delay(10000);
-        if (!instance.alertResponse)
+        if (_alerPrefab != null) // Sin respuesta
         {
             Debug.Log($"Destroy");
             Destroy(_alerPrefab);
@@ -123,7 +123,7 @@ public class AlertManager : MonoBehaviour
         controller.btnConfirm.SetActive(true);
         _alerPrefab.SetActive(true);
         await Task.Delay(10000);
-        if (!instance.alertResponse)
+        if (_alerPrefab != null) // Sin respuesta
         {
             Debug.Log($"Destroy");
             Destroy(_alerPrefab);
@@ -144,7 +144,7 @@ public class AlertManager : MonoBehaviour
         controller.btnConfirm.SetActive(true);
         _alerPrefab.SetActive(true);
         await Task.Delay(9000);
-        if (!instance.alertResponse)
+        if (_alerPrefab != null) // Sin respuesta
         {
             Debug.Log($"Destroy");
             Destroy(_alerPrefab);

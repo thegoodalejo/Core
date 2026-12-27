@@ -41,6 +41,19 @@ public class LoginUIManager : MonoBehaviour
         LoginClient.instance.ConnectToServer();
     }
 
+    /// <summary>Vuelve a permitir el inicio de sesión y muestra el motivo.</summary>
+    public void ShowLogin(string _message)
+    {
+        if (usernameField.interactable)
+        {
+            return; // Ya se mostró un motivo más concreto
+        }
+        text.text = _message;
+        usernameField.interactable = true;
+        passwordField.interactable = true;
+        logIn.SetActive(true);
+    }
+
     public void SendMeTrash()
     {
         LoginClientSend.TrashRequest();

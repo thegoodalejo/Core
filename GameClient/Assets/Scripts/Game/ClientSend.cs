@@ -28,6 +28,7 @@ public class ClientSend : MonoBehaviour
         {
             _packet.Write(ClientModel.instance.myId);
             _packet.Write(LoginClient.instance.strPlayerName);
+            _packet.Write(LoginClient.instance.gameToken);
 
             SendTCPData(_packet);
         }
